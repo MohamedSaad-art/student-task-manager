@@ -69,8 +69,56 @@ file and do not commit them.
 - Node.js and Express
 - MongoDB and Mongoose
 
+<<<<<<< Updated upstream
 - <img width="1917" height="896" alt="Screenshot 2026-12-14 161058" src="https://github.com/user-attachments/assets/16ee2fe4-bca6-4d34-9f1c-815723549dd9" />
 
 <img width="1917" height="892" alt="Screenshot 2026-12-14 161028" src="https://github.com/user-attachments/assets/1d334b5a-9750-456f-a785-77bd248e6b97" />
 
 <img width="1917" height="902" alt="Screenshot 2026-12-14 160949" src="https://github.com/user-attachments/assets/863989e4-8f0f-4881-93ce-e63e34cea9d9" />
+=======
+## Application Architecture
+
+The application follows a MERN stack architecture.
+
+- React.js and Vite – Frontend
+- Node.js and Express.js – Backend API
+- MongoDB and Mongoose – Database
+- REST API – Communication between frontend and backend
+
+## AI Development Experience – Code0
+
+I used the Code0 VS Code extension as an AI-assisted development tool during this project.
+
+### Development Activities
+
+1. **Frontend Development**
+   - Used Code0 to assist with React components and dashboard development.
+   - Independently verified the application by running the frontend and checking its functionality.
+
+2. **Backend API Development**
+   - Used Code0 to assist with Express API implementation and task CRUD operations.
+   - Verified task creation, reading, updating, and deletion.
+
+3. **MongoDB Integration**
+   - Used Code0 to assist with MongoDB and Mongoose integration.
+   - Verified database connection and task persistence after browser refresh.
+
+4. **Debugging and Refactoring**
+   - Used Code0 to help resolve merge conflicts and improve backend code structure.
+   - Verified JavaScript syntax and checked Git changes.
+
+5. **Testing and Validation**
+   - Used Code0 to assist with validation and error-handling improvements.
+   - Independently tested empty-title validation, deadlines, and task priorities.
+
+Code0 helped speed up development, debugging, and code understanding. I reviewed and tested the implementation rather than relying only on AI-generated code.
+
+### Data Flow
+
+1. User interacts with the React frontend.
+2. Frontend sends requests to the Express API.
+3. Backend validates and processes requests.
+4. Mongoose communicates with MongoDB.
+5. Backend returns responses to the frontend.
+6. Frontend updates the user interface.
+>>>>>>> Stashed changes
