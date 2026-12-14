@@ -8,8 +8,9 @@ const Task = require("./models/Task");
 const Profile = require("./models/Profile");
 
 const app = express();
+const PORT = Number(process.env.PORT) || 5000;
+const MAX_TITLE_LENGTH = 200;
 const VALID_PRIORITIES = ["High", "Medium", "Low"];
-const PORT = 5000;
 const PROFILE_ID = "workspace-profile";
 const MAX_PROFILE_PHOTO_BYTES = 2 * 1024 * 1024;
 const EMPTY_PROFILE = {
@@ -44,8 +45,27 @@ const PROFILE_TEXT_LIMITS = {
   summary: 1000,
 };
 
-app.use(cors());
+const allowedOrigins = (process.env.FRONTEND_ORIGIN || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+app.use(cors({
+  origin: allowedOrigins.length
+    ? (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin))
+    : true,
+  methods: ["GET", "POST", "PUT", "DELETE"],
+}));
 app.use(express.json({ limit: "4mb" }));
+
+function isValidObjectId(id) {
+  return typeof id === "string" && mongoose.isValidObjectId(id);
+}
+
+function getValidTitle(value) {
+  if (typeof value !== "string") return null;
+  const title = value.trim();
+  return title && title.length <= MAX_TITLE_LENGTH ? title : null;
+}
 
 function validDueDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -59,6 +79,25 @@ function validDueTime(value) {
   return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
+function getDeadlineFields(body) {
+  const updates = {};
+  for (const [field, validator, label] of [
+    ["dueDate", validDueDate, "deadline date"],
+    ["dueTime", validDueTime, "deadline time"],
+  ]) {
+    if (!Object.prototype.hasOwnProperty.call(body, field)) continue;
+    const value = body[field];
+    if (value === null || value === "") {
+      updates[field] = null;
+    } else if (!validator(value)) {
+      return { valid: false, message: `Provide a valid ${label}.` };
+    } else {
+      updates[field] = value;
+    }
+  }
+  return { valid: true, updates };
+}
+
 function getPriorityFields(body) {
   if (!Object.prototype.hasOwnProperty.call(body, "priority")) {
     return { valid: true, updates: {} };
@@ -67,34 +106,6 @@ function getPriorityFields(body) {
     return { valid: false, message: "Priority must be High, Medium, or Low." };
   }
   return { valid: true, updates: { priority: body.priority } };
-}
-
-function getDeadlineFields(body) {
-  const hasDate = Object.prototype.hasOwnProperty.call(body, "dueDate");
-  const hasTime = Object.prototype.hasOwnProperty.call(body, "dueTime");
-  const updates = {};
-
-  if (hasDate) {
-    if (body.dueDate === null || body.dueDate === "") {
-      updates.dueDate = null;
-    } else if (!validDueDate(body.dueDate)) {
-      return { valid: false, message: "Provide a valid deadline date." };
-    } else {
-      updates.dueDate = body.dueDate;
-    }
-  }
-
-  if (hasTime) {
-    if (body.dueTime === null || body.dueTime === "") {
-      updates.dueTime = null;
-    } else if (!validDueTime(body.dueTime)) {
-      return { valid: false, message: "Provide a valid deadline time." };
-    } else {
-      updates.dueTime = body.dueTime;
-    }
-  }
-
-  return { valid: true, updates };
 }
 
 function getProfileFields(body) {
@@ -108,7 +119,6 @@ function getProfileFields(body) {
     if (typeof body[field] !== "string") {
       return { valid: false, message: `${field} must be text.` };
     }
-
     const value = body[field].trim();
     if (value.length > limit) {
       return { valid: false, message: `${field} cannot exceed ${limit} characters.` };
@@ -137,7 +147,6 @@ function getProfileFields(body) {
     if (typeof body.photoData !== "string") {
       return { valid: false, message: "Profile photo data must be text." };
     }
-
     if (!body.photoData) {
       updates.photoData = "";
     } else {
@@ -158,7 +167,8 @@ function getProfileFields(body) {
       }
 
       const mimeType = photoMatch[1];
-      const isJpeg = mimeType === "image/jpeg" && image[0] === 0xff && image[1] === 0xd8 && image[2] === 0xff;
+      const isJpeg = mimeType === "image/jpeg" &&
+        image[0] === 0xff && image[1] === 0xd8 && image[2] === 0xff;
       const isPng = mimeType === "image/png" &&
         image.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
       const isWebp = mimeType === "image/webp" &&
@@ -167,7 +177,6 @@ function getProfileFields(body) {
       if (!isJpeg && !isPng && !isWebp) {
         return { valid: false, message: "The selected file does not match its image type." };
       }
-
       updates.photoData = body.photoData;
     }
   }
@@ -180,17 +189,16 @@ function getProfileFields(body) {
     const value = body[field];
     if (value === null || value === "") {
       updates[field] = null;
-      continue;
-    }
-    if (
+    } else if (
       (typeof value !== "number" && (typeof value !== "string" || !/^\d+$/.test(value))) ||
       !Number.isInteger(Number(value)) ||
       Number(value) < minimum ||
       Number(value) > maximum
     ) {
       return { valid: false, message: `${label} must be between ${minimum} and ${maximum}.` };
+    } else {
+      updates[field] = Number(value);
     }
-    updates[field] = Number(value);
   }
 
   if (Object.prototype.hasOwnProperty.call(body, "graduationYear")) {
@@ -212,26 +220,8 @@ function getProfileFields(body) {
   if (Object.keys(updates).length === 0) {
     return { valid: false, message: "Provide at least one profile detail to update." };
   }
-
   return { valid: true, updates };
 }
-
-// Connect to MongoDB before accepting API requests.
-mongoose.connect(process.env.MONGO_URI, {
-  serverSelectionTimeoutMS: 8000,
-  connectTimeoutMS: 5000,
-  bufferTimeoutMS: 8000,
-})
-  .then(() => {
-    console.log(`MongoDB Connected Successfully (${mongoose.connection.name})`);
-    app.listen(PORT, () => {
-      console.log(`Server running on port ${PORT}`);
-    });
-  })
-  .catch((error) => {
-    console.error("MongoDB Connection Error:", error.name, error.code || "");
-    process.exitCode = 1;
-  });
 
 // Home route
 app.get("/", (req, res) => {
@@ -241,7 +231,19 @@ app.get("/", (req, res) => {
 // Get all tasks
 app.get("/api/tasks", async (req, res) => {
   try {
-    const tasks = await Task.find();
+    const hasPagination = Object.prototype.hasOwnProperty.call(req.query, "page") ||
+      Object.prototype.hasOwnProperty.call(req.query, "limit");
+    let taskQuery = Task.find();
+    if (hasPagination) {
+      const page = Math.max(Number.parseInt(req.query.page, 10) || 1, 1);
+      const requestedLimit = Number.parseInt(req.query.limit, 10) || 50;
+      const limit = Math.min(Math.max(requestedLimit, 1), 100);
+      taskQuery = taskQuery
+        .sort({ _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit);
+    }
+    const tasks = await taskQuery;
     res.json(tasks);
   } catch (error) {
     console.error("Fetch Tasks Error:", error);
@@ -286,11 +288,10 @@ app.put("/api/profile", async (req, res) => {
 app.post("/api/tasks", async (req, res) => {
   try {
     const body = req.body && typeof req.body === "object" ? req.body : {};
-    const { title } = body;
-
-    if (typeof title !== "string" || !title.trim() || title.trim().length > 200) {
+    const title = getValidTitle(body.title);
+    if (!title) {
       return res.status(400).json({
-        message: "Task title must be non-empty text of 200 characters or fewer",
+        message: "Task title must be text, non-empty, and no longer than 200 characters.",
       });
     }
 
@@ -304,7 +305,7 @@ app.post("/api/tasks", async (req, res) => {
       return res.status(400).json({ message: priority.message });
     }
 
-    const newTask = new Task({ title: title.trim(), ...deadline.updates, ...priority.updates });
+    const newTask = new Task({ title, ...deadline.updates, ...priority.updates });
     const savedTask = await newTask.save();
 
     res.status(201).json(savedTask);
@@ -319,24 +320,28 @@ app.post("/api/tasks", async (req, res) => {
 // Update a task
 app.put("/api/tasks/:id", async (req, res) => {
   try {
-    const body = req.body && typeof req.body === "object" ? req.body : {};
-    if (!mongoose.isValidObjectId(req.params.id)) {
+    if (!isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: "Invalid task id" });
     }
 
     const updates = {};
+    const body = req.body && typeof req.body === "object" ? req.body : {};
 
-    if (typeof body.title === "string") {
-      if (!body.title.trim()) {
+    if (Object.prototype.hasOwnProperty.call(body, "title")) {
+      const title = getValidTitle(body.title);
+      if (!title) {
         return res.status(400).json({
-          message: "Task title cannot be empty",
+          message: "Task title must be text, non-empty, and no longer than 200 characters.",
         });
       }
 
-      updates.title = body.title.trim();
+      updates.title = title;
     }
 
-    if (typeof body.completed === "boolean") {
+    if (Object.prototype.hasOwnProperty.call(body, "completed")) {
+      if (typeof body.completed !== "boolean") {
+        return res.status(400).json({ message: "Completed must be true or false." });
+      }
       updates.completed = body.completed;
       updates.completedAt = body.completed ? new Date() : null;
     }
@@ -384,7 +389,7 @@ app.put("/api/tasks/:id", async (req, res) => {
 // Delete a task
 app.delete("/api/tasks/:id", async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
+    if (!isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: "Invalid task id" });
     }
 
@@ -400,3 +405,62 @@ app.delete("/api/tasks/:id", async (req, res) => {
     res.status(500).json({ message: "Error deleting task" });
   }
 });
+
+app.use((req, res) => {
+  res.status(404).json({ message: "API route not found" });
+});
+
+app.use((error, req, res, next) => {
+  if (error instanceof SyntaxError && error.status === 400 && "body" in error) {
+    return res.status(400).json({ message: "Invalid JSON body" });
+  }
+  if (error && error.status === 413) {
+    return res.status(413).json({ message: "Request body is too large" });
+  }
+
+  console.error(error);
+  return res.status(500).json({ message: "Internal server error" });
+});
+
+let server;
+
+async function startServer() {
+  if (!process.env.MONGO_URI) {
+    console.error("MongoDB Connection Error: MONGO_URI is not configured");
+    process.exit(1);
+  }
+
+  try {
+    await mongoose.connect(process.env.MONGO_URI, {
+      serverSelectionTimeoutMS: 8000,
+      connectTimeoutMS: 5000,
+      bufferTimeoutMS: 8000,
+    });
+    console.log(`MongoDB Connected Successfully (${mongoose.connection.name})`);
+    server = app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error("MongoDB Connection Error:", error.name, error.code || "");
+    process.exit(1);
+  }
+}
+
+async function shutdown() {
+  try {
+    if (server) {
+      await new Promise((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
+    await mongoose.disconnect();
+  } catch (error) {
+    console.error("Error during server shutdown:", error.name, error.code || "");
+    process.exitCode = 1;
+  }
+}
+
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
+
+startServer();
