@@ -68,3 +68,9 @@ file and do not commit them.
 - React and Vite
 - Node.js and Express
 - MongoDB and Mongoose
+
+- <img width="1917" height="896" alt="Screenshot 2026-12-14 161058" src="https://github.com/user-attachments/assets/16ee2fe4-bca6-4d34-9f1c-815723549dd9" />
+
+<img width="1917" height="892" alt="Screenshot 2026-12-14 161028" src="https://github.com/user-attachments/assets/1d334b5a-9750-456f-a785-77bd248e6b97" />
+
+<img width="1917" height="902" alt="Screenshot 2026-12-14 160949" src="https://github.com/user-attachments/assets/863989e4-8f0f-4881-93ce-e63e34cea9d9" />
